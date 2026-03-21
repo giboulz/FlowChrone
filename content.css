@@ -1,0 +1,18 @@
+/* Jira Days In Progress — Badge styles */
+
+.ghx-ip-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: bold;
+  color: white;
+  border-radius: 3px;
+  padding: 1px 5px;
+  margin-left: 4px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.ghx-ip-green  { background-color: #2d8c3c; } /* 0 – 9 jours  */
+.ghx-ip-yellow { background-color: #cc7000; } /* 10 – 19 jours */
+.ghx-ip-red    { background-color: #de350b; } /* ≥ 20 jours   */
