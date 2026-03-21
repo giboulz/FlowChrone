@@ -151,24 +151,36 @@ async function processBoard() {
 
 // ── 9.7 MutationObserver et initialisation ────────────────────
 
-// Lancement initial
-processBoard();
-
-// Observer les nouvelles cartes ajoutées dynamiquement (SPA)
-const pool = document.getElementById('ghx-pool');
-if (pool) {
-  const observer = new MutationObserver(() => processBoard());
-  observer.observe(pool, { childList: true, subtree: true });
+/* istanbul ignore next */
+if (typeof module !== 'undefined') {
+  // Mode Node.js / Jest — export des fonctions pures uniquement
+  module.exports = {
+    EXCLUDED_STATUSES,
+    CACHE_TTL,
+    getBadgeClass,
+    getFirstInProgressDate,
+    fetchDaysInProgress,
+    injectBadge,
+    processBoard,
+  };
 } else {
-  // Fallback : attendre que le pool soit monté
-  const waitForPool = new MutationObserver(() => {
-    const p = document.getElementById('ghx-pool');
-    if (p) {
-      waitForPool.disconnect();
-      const observer = new MutationObserver(() => processBoard());
-      observer.observe(p, { childList: true, subtree: true });
-      processBoard();
-    }
-  });
-  waitForPool.observe(document.body, { childList: true, subtree: true });
+  // Mode navigateur — lancement réel
+  processBoard();
+
+  const pool = document.getElementById('ghx-pool');
+  if (pool) {
+    const observer = new MutationObserver(() => processBoard());
+    observer.observe(pool, { childList: true, subtree: true });
+  } else {
+    const waitForPool = new MutationObserver(() => {
+      const p = document.getElementById('ghx-pool');
+      if (p) {
+        waitForPool.disconnect();
+        const observer = new MutationObserver(() => processBoard());
+        observer.observe(p, { childList: true, subtree: true });
+        processBoard();
+      }
+    });
+    waitForPool.observe(document.body, { childList: true, subtree: true });
+  }
 }
