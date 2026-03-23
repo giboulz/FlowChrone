@@ -1,6 +1,6 @@
 # FlowChrome — Jira Days In Progress
 
-> Extension Chrome qui affiche sur chaque carte du board Kanban Jira le nombre de jours écoulés depuis l'entrée en statut **"In Progress"**.
+> Extension **Chrome et Firefox** qui affiche sur chaque carte du board Kanban Jira le nombre de jours écoulés depuis l'entrée en statut **"In Progress"**.
 
 ---
 
@@ -75,53 +75,41 @@ Cloner le dépôt ou télécharger les fichiers :
 git clone https://github.com/giboulz/FlowChrone.git
 ```
 
-### Étape 2 — Ouvrir la page des extensions Chrome
+### Sur Chrome
 
-Dans la barre d'adresse de Chrome, saisir :
+**Étape 2** — Ouvrir `chrome://extensions/`
 
-```
-chrome://extensions/
-```
+**Étape 3** — Activer le **"Mode développeur"** (toggle en haut à droite)
 
-### Étape 3 — Activer le mode développeur
+**Étape 4** — Cliquer **"Charger l'extension non empaquetée"** → sélectionner le dossier `FlowChrome/`
 
-En haut à droite de la page, activer le toggle **"Mode développeur"**.
+**Étape 5** — L'extension **"Jira Days In Progress"** apparaît dans la liste activée
 
-![Mode développeur](https://developer.chrome.com/static/docs/extensions/get-started/tutorial/hello-world/image/extensions-page-e0d64d89a6acf_856.png)
+**Étape 6** — Naviguer sur `https://jira.vsct.fr/secure/` → les badges apparaissent
 
-### Étape 4 — Charger l'extension
-
-Cliquer sur le bouton **"Charger l'extension non empaquetée"**, puis sélectionner le dossier `FlowChrome/` (celui contenant `manifest.json`).
-
-### Étape 5 — Vérifier l'installation
-
-L'extension **"Jira Days In Progress"** doit apparaître dans la liste avec son statut activé.
-
-### Étape 6 — Utiliser l'extension
-
-Naviguer sur :
-
-```
-https://jira.vsct.fr/secure/
-```
-
-Les badges `⏱ Xj` apparaissent automatiquement sur les cartes du board Kanban.
+> ⚠️ Après modification des fichiers : `chrome://extensions/` → icône **⟳ Recharger**
 
 ---
 
-## Mise à jour après modification des fichiers
+### Sur Firefox
 
-Après toute modification de `content.js`, `content.css` ou `manifest.json` :
+**Étape 2** — Ouvrir `about:debugging#/runtime/this-firefox`
 
-1. Aller sur `chrome://extensions/`
-2. Cliquer sur l'icône **⟳ Recharger** de l'extension
-3. Rafraîchir la page Jira
+**Étape 3** — Cliquer **"Charger un module complémentaire temporaire…"**
+
+**Étape 4** — Sélectionner le fichier **`manifest.json`** dans le dossier `FlowChrome/`
+
+**Étape 5** — L'extension apparaît sous "Extensions temporaires"
+
+**Étape 6** — Naviguer sur `https://jira.vsct.fr/secure/` → les badges apparaissent
+
+> ⚠️ L'extension temporaire Firefox disparaît au redémarrage du navigateur. Pour un rechargement automatique en développement, utiliser `web-ext run`.
 
 ---
 
 ## Prérequis
 
-- **Chrome** (ou navigateur Chromium)
+- **Chrome** (≥ 88) ou **Firefox** (≥ 109)
 - Être **connecté à Jira** (`https://jira.vsct.fr`) — les cookies de session sont utilisés automatiquement, aucune configuration de token n'est nécessaire
 - Accès au board Kanban sur `https://jira.vsct.fr/secure/*`
 

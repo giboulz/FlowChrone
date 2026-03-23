@@ -1,5 +1,6 @@
-# Extension Chrome — Jira Days In Progress
-**Spécifications fonctionnelles et techniques — v1.0**
+# Extension navigateur — Jira Days In Progress
+**Spécifications fonctionnelles et techniques — v1.1**
+**Navigateurs supportés : Chrome (MV3) · Firefox (MV3)**
 
 ---
 
@@ -238,23 +239,39 @@ Classe CSS dynamique selon seuil : `ghx-ip-green` / `ghx-ip-yellow` / `ghx-ip-re
 
 ## 8. Structure de l'extension
 
-### 8.1 Fichiers
+### 8.1 Compatibilité navigateurs
+
+| Composant      | Chrome | Firefox | Notes |
+|----------------|--------|---------|-------|
+| `content.js`   | ✅     | ✅      | Uniquement des Web APIs standard (`fetch`, `sessionStorage`, `MutationObserver`, DOM) — aucune API navigateur propriétaire |
+| `content.css`  | ✅     | ✅      | CSS standard, identique sur les deux navigateurs |
+| `manifest.json`| ✅     | ✅      | MV3 sur les deux — Firefox requiert un champ `browser_specific_settings` supplémentaire |
+
+> `content.js` et `content.css` sont **un seul et même fichier** pour les deux navigateurs. Seul le manifest diffère.
+
+### 8.2 Fichiers
 
 ```
-chrome-extension/
-├── manifest.json   ← déclaration Manifest V3
-├── content.js      ← logique principale (injection, API, cache)
-└── content.css     ← styles du badge
+extension/
+├── manifest.json          ← manifest commun (Chrome MV3 + Firefox MV3)
+├── content.js             ← logique principale (injection, API, cache) — identique Chrome/Firefox
+└── content.css            ← styles du badge — identique Chrome/Firefox
 ```
 
-### 8.2 `manifest.json` (Manifest V3)
+### 8.3 `manifest.json` (Manifest V3 — Chrome + Firefox)
 
 ```json
 {
   "manifest_version": 3,
   "name": "Jira Days In Progress",
-  "version": "1.0",
+  "version": "1.1",
   "description": "Affiche le nombre de jours depuis In Progress sur le board Kanban",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "jira-days-in-progress@flowchrome",
+      "strict_min_version": "109.0"
+    }
+  },
   "content_scripts": [{
     "matches": ["https://jira.vsct.fr/secure/*"],
     "js": ["content.js"],
@@ -264,6 +281,8 @@ chrome-extension/
   "host_permissions": ["https://jira.vsct.fr/*"]
 }
 ```
+
+> **`browser_specific_settings.gecko`** : ignoré par Chrome, requis par Firefox pour identifier l'extension et garantir la compatibilité. `strict_min_version: "109.0"` correspond à Firefox 109 (janvier 2023), première version avec support stable de MV3.
 
 ---
 
@@ -407,10 +426,35 @@ if (pool) {
 
 ## 11. Installation de l'extension
 
-1. **Créer un dossier** et y placer les 3 fichiers : `manifest.json`, `content.js`, `content.css`
+### 11.1 Chrome (mode développeur)
+
+1. Placer les 3 fichiers (`manifest.json`, `content.js`, `content.css`) dans un dossier
 2. Ouvrir Chrome → `chrome://extensions/`
 3. Activer le **"Mode développeur"** (toggle en haut à droite)
 4. Cliquer **"Charger l'extension non empaquetée"** → sélectionner le dossier
 5. Naviguer sur `https://jira.vsct.fr/secure/` → les badges apparaissent automatiquement
 
-> ⚠️ **Rechargement nécessaire** : après toute modification des fichiers de l'extension, cliquer sur l'icône de rechargement dans `chrome://extensions/` pour appliquer les changements.
+> ⚠️ Après toute modification des fichiers, cliquer sur l'icône **⟳ Recharger** dans `chrome://extensions/`.
+
+### 11.2 Firefox (mode développeur)
+
+1. Placer les 3 fichiers dans un dossier
+2. Ouvrir Firefox → `about:debugging#/runtime/this-firefox`
+3. Cliquer **"Charger un module complémentaire temporaire…"**
+4. Sélectionner le fichier `manifest.json` dans le dossier
+5. Naviguer sur `https://jira.vsct.fr/secure/` → les badges apparaissent automatiquement
+
+> ⚠️ L'extension temporaire Firefox est **supprimée au redémarrage du navigateur**. Recharger via `about:debugging` après chaque restart.
+
+### 11.3 Firefox (installation permanente via `web-ext`)
+
+Pour une installation persistante sur Firefox sans publication sur addons.mozilla.org :
+
+```bash
+npm install -g web-ext
+cd /chemin/vers/extension/
+web-ext run    # Lance Firefox avec l'extension chargée (rechargement auto)
+web-ext build  # Génère un .zip signable
+```
+
+> `web-ext` détecte automatiquement les erreurs de manifest et recharge l'extension à chaque modification de fichier.
