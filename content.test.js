@@ -1,7 +1,11 @@
 /**
  * Tests Jest — Jira Days In Progress (content.js)
- * Basés sur les spécifications fonctionnelles v1.0
+ * Basés sur les spécifications fonctionnelles v1.1
+ * Navigateurs supportés : Chrome (MV3) · Firefox (MV3)
  */
+
+const path = require('path');
+const fs   = require('fs');
 
 const {
   EXCLUDED_STATUSES,
@@ -66,7 +70,7 @@ function makeApiResponse(statusName, changelog) {
 // 9.2 — getBadgeClass
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('getBadgeClass — seuils de couleur (spec §5.2 / §9.2)', () => {
+describe('getBadgeClass — seuils de couleur (spec v1.1 §5.2 / §9.2)', () => {
   // Frontières exactes : 0, 9, 10, 19, 20
 
   test('0 jour → vert', () => {
@@ -110,7 +114,7 @@ describe('getBadgeClass — seuils de couleur (spec §5.2 / §9.2)', () => {
 // 9.3 — getFirstInProgressDate
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('getFirstInProgressDate — extraction changelog (spec §4.1 / §9.3)', () => {
+describe('getFirstInProgressDate — extraction changelog (spec v1.1 §4.1 / §9.3)', () => {
 
   test('retourne la date de la première transition vers "In Progress"', () => {
     const changelog = makeChangelog([
@@ -179,7 +183,7 @@ describe('getFirstInProgressDate — extraction changelog (spec §4.1 / §9.3)',
 // EXCLUDED_STATUSES — liste des statuts exclus
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('EXCLUDED_STATUSES — statuts masquant le badge (spec §5.1 / §9.1)', () => {
+describe('EXCLUDED_STATUSES — statuts masquant le badge (spec v1.1 §5.1 / §9.1)', () => {
 
   const masques = ['Done', 'Aborted', 'Backlog', 'maturation', 'In Maturation', 'To do'];
   const affiches = ['In Progress', 'Review', 'In Test', 'Ready to Merge', 'Merged',
@@ -210,7 +214,7 @@ describe('EXCLUDED_STATUSES — statuts masquant le badge (spec §5.1 / §9.1)',
 // 9.4 — fetchDaysInProgress
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('fetchDaysInProgress — cache + appel API (spec §7 / §9.4)', () => {
+describe('fetchDaysInProgress — cache + appel API (spec v1.1 §7 / §9.4)', () => {
 
   beforeEach(() => {
     // Vider le sessionStorage avant chaque test
@@ -398,7 +402,7 @@ describe('fetchDaysInProgress — cache + appel API (spec §7 / §9.4)', () => {
 // 9.5 — injectBadge
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('injectBadge — injection DOM (spec §6)', () => {
+describe('injectBadge — injection DOM (spec v1.1 §6)', () => {
 
   // ── Structure du badge ────────────────────────────────────────
 
@@ -509,5 +513,85 @@ describe('injectBadge — injection DOM (spec §6)', () => {
     const card = makeCard();
     injectBadge(card, 20);
     expect(card.querySelector('.ghx-ip-badge').classList.contains('ghx-ip-red')).toBe(true);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// manifest.json — compatibilité Chrome + Firefox (spec v1.1 §8.1 / §8.3)
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('manifest.json — structure Chrome + Firefox (spec v1.1 §8.3)', () => {
+  let manifest;
+
+  beforeAll(() => {
+    const raw = fs.readFileSync(path.join(__dirname, 'manifest.json'), 'utf-8');
+    manifest = JSON.parse(raw);
+  });
+
+  // ── Champs communs MV3 ────────────────────────────────────────
+
+  test('manifest_version est 3 (Manifest V3)', () => {
+    expect(manifest.manifest_version).toBe(3);
+  });
+
+  test('version est "1.1" (alignée avec la spec v1.1)', () => {
+    expect(manifest.version).toBe('1.1');
+  });
+
+  test('name est défini', () => {
+    expect(typeof manifest.name).toBe('string');
+    expect(manifest.name.length).toBeGreaterThan(0);
+  });
+
+  test('content_scripts cible https://jira.vsct.fr/secure/* (spec §2.1)', () => {
+    const matches = manifest.content_scripts?.[0]?.matches ?? [];
+    expect(matches).toContain('https://jira.vsct.fr/secure/*');
+  });
+
+  test('content_scripts charge content.js', () => {
+    const js = manifest.content_scripts?.[0]?.js ?? [];
+    expect(js).toContain('content.js');
+  });
+
+  test('content_scripts charge content.css', () => {
+    const css = manifest.content_scripts?.[0]?.css ?? [];
+    expect(css).toContain('content.css');
+  });
+
+  test('run_at est "document_idle" (spec §8.3)', () => {
+    expect(manifest.content_scripts?.[0]?.run_at).toBe('document_idle');
+  });
+
+  test('host_permissions inclut https://jira.vsct.fr/*', () => {
+    expect(manifest.host_permissions).toContain('https://jira.vsct.fr/*');
+  });
+
+  // ── Compatibilité Firefox — browser_specific_settings (spec v1.1 §8.3) ──
+
+  test('browser_specific_settings est défini (requis par Firefox)', () => {
+    expect(manifest.browser_specific_settings).toBeDefined();
+  });
+
+  test('browser_specific_settings.gecko est défini', () => {
+    expect(manifest.browser_specific_settings?.gecko).toBeDefined();
+  });
+
+  test('gecko.id est une chaîne non vide (identifiant unique Firefox)', () => {
+    const id = manifest.browser_specific_settings?.gecko?.id;
+    expect(typeof id).toBe('string');
+    expect(id.length).toBeGreaterThan(0);
+  });
+
+  test('gecko.strict_min_version est "109.0" (Firefox MV3 stable — spec v1.1 §8.3)', () => {
+    expect(manifest.browser_specific_settings?.gecko?.strict_min_version).toBe('109.0');
+  });
+
+  // ── Ignoré par Chrome ──────────────────────────────────────────
+
+  test('browser_specific_settings n\'interfère pas avec les champs Chrome obligatoires', () => {
+    // Chrome ignore browser_specific_settings — les champs essentiels restent présents
+    expect(manifest.manifest_version).toBeDefined();
+    expect(manifest.content_scripts).toBeDefined();
+    expect(manifest.host_permissions).toBeDefined();
   });
 });

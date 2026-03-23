@@ -1,8 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Jira Days In Progress",
-  "version": "1.0",
+  "version": "1.1",
   "description": "Affiche le nombre de jours depuis In Progress sur le board Kanban Jira",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "jira-days-in-progress@flowchrome",
+      "strict_min_version": "109.0"
+    }
+  },
   "content_scripts": [{
     "matches": ["https://jira.vsct.fr/secure/*"],
     "js": ["content.js"],
