@@ -1,6 +1,6 @@
 # FlowChrome — Jira Days In Progress
 
-> Extension **Chrome et Firefox** qui affiche sur chaque carte du board Kanban Jira le nombre de jours écoulés depuis l'entrée en statut **"In Progress"**.
+> Extension **Chrome et Firefox** qui affiche sur chaque carte du board Kanban Jira le nombre de jours écoulés depuis l'entrée en statut **"In Progress"** ainsi que le temps passé en **"In Test"**.
 
 ---
 
@@ -17,7 +17,7 @@ Sur un board Kanban Jira, il est difficile d'identifier d'un coup d'œil les Use
 │  IVTS-102492                │
 │  Montée de version PAO 209  │
 │                             │
-│  👤  🏷️  🚩  📅  ⏱ 3j     │  ← badge injecté
+│    ️       3j  1j │  ← badges injectés
 └─────────────────────────────┘
 ```
 
@@ -25,24 +25,40 @@ Sur un board Kanban Jira, il est difficile d'identifier d'un coup d'œil les Use
 
 | Badge       | Délai        | Signification        |
 |-------------|--------------|----------------------|
-| 🟢 Vert     | 0 – 9 jours  | Dans les délais      |
-| 🟡 Orange   | 10 – 19 jours | Attention requise   |
-| 🔴 Rouge    | ≥ 20 jours   | Dépassement critique |
+|  Vert     | 0 – 9 jours  | Dans les délais      |
+|  Orange   | 10 – 19 jours | Attention requise   |
+|  Rouge    | ≥ 20 jours   | Dépassement critique |
 
 ---
 
 ## Fonctionnement
 
 1. **Détection des cartes** — l'extension scanne les éléments `div.ghx-issue[data-issue-key]` du board.
-2. **Appel API Jira** — pour chaque issue, elle interroge l'endpoint REST Jira avec le changelog afin de trouver la date de première entrée en statut *In Progress*.
-3. **Calcul** — nombre de jours = aujourd'hui − date première entrée *In Progress*.
-4. **Injection du badge** — un `<span>` coloré `⏱ Xj` est inséré dans le footer de chaque carte.
-5. **Cache** — les résultats sont mis en cache dans le `sessionStorage` (TTL 5 min) pour éviter les appels API répétés lors des drag & drop et rechargements partiels.
-6. **MutationObserver** — le board Jira étant une SPA, un observateur surveille les nouvelles cartes ajoutées dynamiquement.
+2. **Appel API Jira** — pour chaque issue, elle interroge l'endpoint REST Jira avec le changelog, le statut courant et les labels afin de trouver la date de première entrée en statut *In Progress*, les passages en *In Test* et les labels prioritaires.
+3. **Calcul**
+   - badge flow = date de première entrée en *Merged* − date de première entrée *In Progress* si l'issue est déjà mergée, sinon aujourd'hui − date de première entrée *In Progress* ;
+   - badge `🧪` = temps total passé dans la colonne *A tester* (cumulé sur plusieurs passages s'il y en a).
+4. **Injection des badges** — le badge flow affiche `🔧 Xj` sur les cartes actives, mais `Flowtime = Xj` dès que l'issue est au statut `Merged` ; le badge `🧪 Yj` n'est inséré que si l'issue est actuellement dans l'état Jira **`To test`** ou **`In Test`**.
+5. **Mise en valeur visuelle** — toute carte portant le label Jira **`PRIO_SEMAINE`** reçoit un dégradé rouge léger et un liseré rouge à gauche.
+6. **Mise en valeur des merges récents** — une carte qui vient de passer au statut **`Merged`** reçoit une mise en valeur temporaire pendant **24h**, puis celle-ci disparaît automatiquement.
+7. **Cache** — les résultats sont mis en cache dans le `sessionStorage` (TTL 5 min) pour éviter les appels API répétés lors des drag & drop et rechargements partiels.
+8. **MutationObserver** — le board Jira étant une SPA, un observateur surveille les nouvelles cartes ajoutées dynamiquement.
 
 ### Statuts où le badge est affiché
 
 `In Progress`, `Review`, `In Test`, `Ready to Merge`, `Merged`, `Ready to Prod`, `FT à activer`, `Dev Reviewing`, `Ready for Test`
+
+> À partir du premier passage en `Merged`, le nombre de jours est **figé** : le badge reste visible sur les statuts non exclus, n'augmente plus, et son libellé devient `Flowtime = Xj`.
+
+> Le badge `🧪` indique le **temps cumulé réellement passé en `In Test`**. Il reste donc stable dès que le ticket quitte cette colonne, même s'il continue son workflow ensuite.
+
+> Le badge `🧪` est **visible uniquement quand l'issue est actuellement dans l'état Jira `To test` ou `In Test`**.
+
+> Le badge `🧪` a son propre seuil de couleur : **vert jusqu'à 24h incluses**, puis **rouge au-delà**. Donc un ticket à `1j + 1h` reste affiché `1j`, mais passe déjà en rouge.
+
+> Une carte portant le label `PRIO_SEMAINE` est **mise en avant visuellement** avec un dégradé rouge discret pour attirer l'œil sans masquer le contenu Jira, sauf lorsqu'elle est au statut `Merged`.
+
+> Une carte récemment passée en `Merged` est **mise en avant pendant 24h** avec un dégradé dédié, puis cet effet est retiré automatiquement.
 
 ### Statuts où le badge est masqué
 

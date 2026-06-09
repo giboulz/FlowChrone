@@ -6,9 +6,12 @@
 
 ## 1. Objectif
 
-Ajouter sur chaque carte du board Kanban Jira (`https://jira.vsct.fr/secure/`) un badge indiquant le nombre de jours écoulés depuis la première entrée de l'issue dans le statut **"In Progress"**.
+Ajouter sur chaque carte du board Kanban Jira (`https://jira.vsct.fr/secure/`) deux badges indiquant :
 
-Ce badge permet d'identifier visuellement les User Stories en cours depuis trop longtemps.
+- le nombre de jours écoulés depuis la première entrée de l'issue dans le statut **"In Progress"** ;
+- le temps cumulé passé par l'issue dans le statut **"In Test"**.
+
+Ces badges permettent d'identifier visuellement les User Stories en cours depuis trop longtemps ainsi que celles qui ont consommé beaucoup de temps en phase de test.
 
 ---
 
@@ -44,7 +47,7 @@ Extraire l'attribut `data-issue-key` (ex : `IVTS-102492`) pour chaque carte visi
 
 ```
 GET https://jira.vsct.fr/rest/api/2/issue/{issueKey}
-    ?expand=changelog&fields=status
+    ?expand=changelog&fields=status,labels
 ```
 
 > **Authentification** : aucune gestion de token requise. L'extension s'exécute dans le contexte navigateur de l'utilisateur. Les cookies de session Jira sont transmis automatiquement via `credentials: "include"`.
@@ -110,10 +113,47 @@ function getFirstInProgressDate(changelog) {
 const entryDate = getFirstInProgressDate(changelog);
 if (!entryDate) return null;
 
-const now = new Date();
-const diffDays = Math.floor((now - entryDate) / (1000 * 60 * 60 * 24));
+const mergedDate = getFirstMergedDate(changelog);
+const endDate = mergedDate ?? new Date();
+const diffDays = Math.floor((endDate - entryDate) / (1000 * 60 * 60 * 24));
 return diffDays;
 ```
+
+> Si l'issue est déjà passée par `Merged`, le calcul est figé à la **première** entrée dans ce statut. Sinon, le calcul continue jusqu'à la date courante.
+
+### 4.3 Calcul du temps passé en `In Test`
+
+```js
+function getDaysInTest(changelog, now = Date.now()) {
+  let totalMs = 0;
+  let activeSince = null;
+
+  for (const history of changelog.histories) {
+    const createdAt = new Date(history.created).getTime();
+
+    for (const item of history.items) {
+      if (item.field !== 'status') continue;
+
+      if (item.toString === 'In Test') {
+        activeSince = createdAt;
+      }
+
+      if (item.fromString === 'In Test' && activeSince !== null) {
+        totalMs += createdAt - activeSince;
+        activeSince = null;
+      }
+    }
+  }
+
+  if (activeSince !== null) {
+    totalMs += now - activeSince;
+  }
+
+  return Math.floor(totalMs / (1000 * 60 * 60 * 24));
+}
+```
+
+> Le temps `In Test` est **cumulé** sur tous les passages dans cette colonne. Si le ticket est encore en `In Test`, le calcul continue jusqu'à maintenant.
 
 ---
 
@@ -121,7 +161,7 @@ return diffDays;
 
 ### 5.1 Statuts : afficher ou masquer
 
-Le badge est affiché ou masqué selon le statut courant de l'issue (champ `fields.status.name`) :
+Le badge flow `🔧` est affiché ou masqué selon le statut courant de l'issue (champ `fields.status.name`) :
 
 | Statut Jira       | Comportement      |
 |-------------------|-------------------|
@@ -143,18 +183,48 @@ Le badge est affiché ou masqué selon le statut courant de l'issue (champ `fiel
 
 > La valeur exacte du statut courant est validée via l'API. Le champ `fields.status.name` retourne la casse exacte configurée dans Jira (ex : `"In Progress"`, `"maturation"`).
 
+> Quand le statut courant est `Merged`, le badge flow conserve la même valeur figée et les mêmes seuils de couleur, mais son libellé devient `Flowtime = Xj` au lieu de `🔧 Xj`.
+
+Le badge test `🧪` suit une règle d'affichage supplémentaire :
+
+- il n'apparaît **que si le statut courant Jira de l'issue est `To test` ou `In Test`** ;
+- s'il existe une métrique `In Test` mais que l'issue est dans un autre état, le badge `🧪` est masqué.
+
+Une règle visuelle supplémentaire s'applique à la carte entière :
+
+- si l'issue possède le label Jira **`PRIO_SEMAINE`**, la carte `.ghx-issue` reçoit une mise en valeur avec **dégradé rouge léger** et **liseré rouge**.
+- exception : cette mise en valeur est **désactivée quand le statut courant est `Merged`**.
+- si l'issue est **actuellement `Merged`** et que sa dernière transition vers `Merged` date de **moins de 24h**, la carte `.ghx-issue` reçoit une mise en valeur temporaire dédiée.
+
 ### 5.2 Seuils de couleur
+
+#### Badge ` In Progress`
 
 | Plage (jours) | Couleur       | Hex       | Signification        |
 |---------------|---------------|-----------|----------------------|
-| 0 – 9 jours   | 🟢 Vert       | `#2d8c3c` | Dans les délais      |
-| 10 – 19 jours | 🟡 Jaune/Orange | `#cc7000` | Attention requise    |
-| ≥ 20 jours    | 🔴 Rouge      | `#de350b` | Dépassement critique |
+| 0 – 9 jours   |  Vert       | `#2d8c3c` | Dans les délais      |
+| 10 – 19 jours |  Jaune/Orange | `#cc7000` | Attention requise    |
+| ≥ 20 jours    |  Rouge      | `#de350b` | Dépassement critique |
+
+#### Badge ` In Test`
+
+| Plage (jours) | Couleur  | Hex       | Signification                  |
+|---------------|----------|-----------|--------------------------------|
+| 0 – 1 jour    |  Vert  | `#2d8c3c` | Temps de test acceptable       |
+| > 1 jour      |  Rouge | `#de350b` | Temps de test à surveiller     |
+
+> Le seuil du badge `` se base sur la **durée exacte** passée en `In Test`, pas sur la valeur affichée arrondie à l'inférieur. Exemple : `1 jour + 1 heure` s'affiche encore `1j`, mais la couleur devient déjà rouge.
 
 ### 5.3 Cas particuliers
 
 - **Issue jamais passée en In Progress** : pas de badge (retour `null` de la fonction)
 - **Issue en statut Done ou Aborted** : pas de badge, même si un passage In Progress existe dans l'historique
+- **Issue déjà passée par Merged** : badge toujours visible sur les statuts non exclus, mais nombre de jours figé à la date de première fusion et affiché sous la forme `Flowtime = Xj`
+- **Issue jamais passée en In Test** : pas de badge `🧪`
+- **Issue passée plusieurs fois en In Test** : le badge `🧪` affiche la somme de toutes les périodes passées dans cette colonne
+- **Issue hors des états `To test` et `In Test`** : le badge `🧪` est masqué, même si la métrique `In Test` existe
+- **Issue avec le label `PRIO_SEMAINE`** : la carte est mise en valeur, sauf si le statut courant est `Merged`
+- **Issue récemment passée en `Merged`** : la carte est mise en valeur pendant 24h après sa dernière transition vers `Merged`, puis cet effet disparaît automatiquement
 - **Issue à 0 jours** (passée In Progress aujourd'hui) : badge vert affiché avec `"0j"`
 
 ---
@@ -163,7 +233,10 @@ Le badge est affiché ou masqué selon le statut courant de l'issue (champ `fiel
 
 ### 6.1 Point d'injection
 
-Dans chaque carte `.ghx-issue`, insérer le badge **après** l'élément `.ghx-days` dans `.ghx-card-footer` :
+Dans chaque carte `.ghx-issue`, insérer les badges dans `.ghx-card-footer` :
+
+- badge `` après l'élément `.ghx-days`
+- badge `🧪` après le badge `🔧` s'il existe, sinon après `.ghx-days`
 
 ```html
 <div class="ghx-card-footer">
@@ -173,7 +246,10 @@ Dans chaque carte `.ghx-issue`, insérer le badge **après** l'élément `.ghx-d
   <div class="ghx-days" title="2 days in this column">...</div>
   <!-- ← INSÉRER ICI -->
   <span class="ghx-ip-badge ghx-ip-green" title="In Progress depuis 3 jours">
-    ⏱ 3j
+     🔧 3j
+  </span>
+  <span class="ghx-test-badge ghx-test-green" title="In Test pendant 1 jour">
+     🧪 1j
   </span>
 </div>
 ```
@@ -183,11 +259,32 @@ Dans chaque carte `.ghx-issue`, insérer le badge **après** l'élément `.ghx-d
 ```html
 <span class="ghx-ip-badge ghx-ip-[green|yellow|red]"
       title="In Progress depuis X jours">
-  ⏱ Xj
+   🔧 Xj
+</span>
+
+<span class="ghx-ip-badge ghx-ip-[green|yellow|red]"
+      title="Flowtime = X jours">
+   Flowtime = Xj
+</span>
+
+<span class="ghx-test-badge ghx-test-[green|red]"
+      title="In Test pendant Y jours">
+   🧪 Yj
 </span>
 ```
+Classe CSS dynamique selon seuil : `ghx-ip-green` / `ghx-ip-yellow` / `ghx-ip-red` et `ghx-test-green` / `ghx-test-red`
 
-Classe CSS dynamique selon seuil : `ghx-ip-green` / `ghx-ip-yellow` / `ghx-ip-red`
+### 6.3 Mise en valeur des cartes prioritaires
+
+```html
+<div class="ghx-issue ghx-prio-semaine" data-issue-key="IVTS-102492">
+  ...
+</div>
+```
+
+La classe `ghx-prio-semaine` applique un dégradé rouge discret sur la carte et un liseré rouge à gauche lorsque le label Jira `PRIO_SEMAINE` est présent.
+La classe `ghx-recently-merged` applique une mise en valeur temporaire aux cartes récemment passées en `Merged` pendant 24h.
+Classe CSS dynamique selon seuil : `ghx-ip-green` / `ghx-ip-yellow` / `ghx-ip-red` et `ghx-test-green` / `ghx-test-yellow` / `ghx-test-red`
 
 ### 6.3 CSS (`content.css`)
 
@@ -208,6 +305,10 @@ Classe CSS dynamique selon seuil : `ghx-ip-green` / `ghx-ip-yellow` / `ghx-ip-re
 .ghx-ip-green  { background-color: #2d8c3c; }
 .ghx-ip-yellow { background-color: #cc7000; }
 .ghx-ip-red    { background-color: #de350b; }
+
+.ghx-test-green  { background-color: #2d8c3c; }
+.ghx-test-yellow { background-color: #cc7000; }
+.ghx-test-red    { background-color: #de350b; }
 ```
 
 ---
@@ -224,7 +325,7 @@ Classe CSS dynamique selon seuil : `ghx-ip-green` / `ghx-ip-yellow` / `ghx-ip-re
 | Paramètre | Valeur |
 |-----------|--------|
 | Clé       | `ip_days_{issueKey}` (ex : `ip_days_IVTS-102492`) |
-| Valeur    | `{ days: number, timestamp: epoch }` |
+| Valeur    | `{ inProgressDays: number|null, inTestDays: number|null, timestamp: epoch }` |
 | TTL       | **5 minutes** |
 
 Évite de re-fetcher à chaque re-render du board (drag & drop, filtres, scroll).
@@ -233,7 +334,7 @@ Classe CSS dynamique selon seuil : `ghx-ip-green` / `ghx-ip-yellow` / `ghx-ip-re
 
 - Observer `div#ghx-pool` pour détecter les nouvelles cartes ajoutées dynamiquement.
 - Configuration : `{ childList: true, subtree: true }`
-- À chaque mutation, identifier les cartes **sans badge** déjà injecté (vérifier l'absence de `.ghx-ip-badge` dans le footer) et traiter uniquement celles-ci.
+- À chaque mutation, resynchroniser les badges de toutes les cartes visibles en s'appuyant sur le cache `sessionStorage` pour éviter les appels API inutiles.
 
 ---
 
@@ -320,6 +421,17 @@ function getFirstInProgressDate(changelog) {
   }
   return null;
 }
+
+function getFirstMergedDate(changelog) {
+  for (const history of changelog.histories) {
+    for (const item of history.items) {
+      if (item.field === 'status' && item.toString === 'Merged') {
+        return new Date(history.created);
+      }
+    }
+  }
+  return null;
+}
 ```
 
 ### 9.4 Fetch avec cache
@@ -346,7 +458,9 @@ async function fetchDaysInProgress(issueKey, currentStatus) {
   const entryDate = getFirstInProgressDate(data.changelog);
   if (!entryDate) return null;
 
-  const days = Math.floor((Date.now() - entryDate) / 86400000);
+  const mergedDate = getFirstMergedDate(data.changelog);
+  const endDate = mergedDate ?? new Date();
+  const days = Math.floor((endDate - entryDate) / 86400000);
   sessionStorage.setItem(cacheKey, JSON.stringify({ days, timestamp: Date.now() }));
   return days;
 }
@@ -362,7 +476,7 @@ function injectBadge(card, days) {
   const badge = document.createElement('span');
   badge.className = `ghx-ip-badge ${getBadgeClass(days)}`;
   badge.title = `In Progress depuis ${days} jours`;
-  badge.textContent = `⏱ ${days}j`;
+  badge.textContent = ` ${days}j`;
 
   const ghxDays = footer.querySelector('.ghx-days');
   if (ghxDays) ghxDays.insertAdjacentElement('afterend', badge);
@@ -419,7 +533,7 @@ if (pool) {
 | Date première entrée IP          | `"2026-03-18T09:49:09.546+0100"`        |
 | Transition précédente            | To do → In Progress                     |
 | Statut courant                   | `"In Progress"`                         |
-| Calcul au 21/03/2026             | 3 jours → badge **VERT** 🟢             |
+| Calcul au 21/03/2026             | 3 jours → badge **VERT**              |
 | Total histories retournées       | 9 / 9 (pas de pagination nécessaire)    |
 
 ---
